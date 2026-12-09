@@ -2,8 +2,8 @@
 
 A file manager inspired by KDE Dolphin, built with Tauri 2 and Rust. Targets macOS and Arch Linux.
 
-**Status: 0.1.1, early but usable for daily work.** Browsing, live updates, opening files, and file operations
-(rename, new folder, trash, delete, copy/cut/paste with progress and conflict handling, undo), drag and drop
+**Status: 0.2.0, early but usable for daily work.** Browsing, live updates, opening files, and file operations
+(rename, new folder and file, trash, delete, copy/cut/paste with progress and conflict handling, undo), drag and drop
 (within Sonar and with other apps), the system clipboard, tabs, split view and rubber-band selection, OS file
 types and icons, image thumbnails, disk usage and mount/eject in the sidebar, a native menu bar on macOS,
 archives (browse, extract, compress, passwords, archives inside archives), fuzzy search, Properties, Open With,
