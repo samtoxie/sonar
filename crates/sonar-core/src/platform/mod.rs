@@ -34,6 +34,26 @@ pub use imp::{
 };
 pub(crate) use imp::{clone_file, search_skip_mounts};
 
+/// Whether listing a folder failed because of the OS's privacy protection
+/// rather than file permissions. macOS (TCC) refuses with `EPERM`, where file
+/// permissions give `EACCES`: e.g. `~/.Trash` without Full Disk Access.
+pub fn is_privacy_denial(err: &io::Error) -> bool {
+    cfg!(target_os = "macos") && err.raw_os_error() == Some(libc::EPERM)
+}
+
+/// Open the settings where the user lets Sonar into protected folders
+/// (macOS: Privacy & Security → Full Disk Access).
+pub fn open_privacy_settings() -> Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        run_tool("/usr/bin/open", &["x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"])
+            .map(drop)
+            .map_err(|e| CoreError::Other(format!("Could not open System Settings: {e}")))
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err(CoreError::Other("There are no privacy settings for folders on this system".into()))
+}
+
 use std::fs;
 use std::io::{self, Read};
 use std::path::Path;
@@ -54,6 +74,9 @@ pub struct NativeType {
     pub type_id: Option<String>,
     /// Opaque key for [`icon`].
     pub icon_key: Option<String>,
+    /// A directory the OS treats as one document (macOS packages such as
+    /// `.app`, `.photoslibrary`, `.rtfd`): opened, not browsed into.
+    pub package: bool,
 }
 
 /// An application that can open a file ("Open With").

@@ -7,6 +7,8 @@
 // - Leaving the window hands the drag to the OS (`start_drag_out`), so files
 //   can be dropped on Finder, Dolphin, mail, ...
 // - Files dropped from other apps arrive as Tauri's native drag-drop events.
+//   Items dragged out of Ark (Linux) come without paths: Ark extracts them
+//   into the folder we name (`ark_extract`), as with Dolphin.
 //
 // Dropping without a modifier asks Move / Copy, like Dolphin; Shift moves,
 // Ctrl (⌥ on macOS) copies.
@@ -159,7 +161,7 @@ export class DragDrop {
     if (!path) return tab ? { tab } : null;
     // Pointless or impossible: dropping into the folder they're already in,
     // or a folder into itself / one of its subfolders.
-    const intoSameFolder = paths.every((p) => parentOf(p) === path);
+    const intoSameFolder = paths.length > 0 && paths.every((p) => parentOf(p) === path);
     const intoItself = paths.some((p) => path === p || path.startsWith(`${p}/`));
     if (intoSameFolder || intoItself) return tab ? { tab } : null;
     return { path, el: target, tab };
@@ -191,6 +193,16 @@ export class DragDrop {
 
   // ---------- Drops from other apps (and our own drag-out coming back) ----------
 
+  async dropFromArk(source, dest) {
+    if (!dest) return;
+    this.app.flashStatus(`Extracting into “${this.app.folderLabel(dest)}”…`);
+    try {
+      await invoke("ark_extract", { source, dest });
+    } catch (err) {
+      this.app.pane.showMessage(errMsg(err));
+    }
+  }
+
   listenExternal() {
     const css = (pos) => ({ x: pos.x / window.devicePixelRatio, y: pos.y / window.devicePixelRatio });
     const over = (pos) => {
@@ -214,8 +226,10 @@ export class DragDrop {
           const paths = payload.paths?.length ? payload.paths : this.external ?? [];
           this.external = null;
           this.hover(null);
-          if (!paths.length || !payload.position) return;
+          if (!payload.position) return;
           const { x, y } = css(payload.position);
+          if (payload.ark) return this.dropFromArk(payload.ark, this.targetAt(x, y, [])?.path);
+          if (!paths.length) return;
           const target = this.targetAt(x, y, paths);
           if (target?.path) this.drop(paths, target.path, {}, x, y);
         }

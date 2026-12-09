@@ -158,3 +158,15 @@ test("pressing on a name drags; it never starts a rubber band", async ({ page })
   await page.keyboard.press("Escape");
   await page.mouse.up();
 });
+
+test("items dragged out of Ark are extracted by Ark into the folder under the pointer", async ({ page }) => {
+  const pane = activePane(page);
+  const onFolder = await center(item(pane, "Documents"));
+  await mock(page, ({ x, y }) => window.__mock.dropFromArk(x, y), onFolder);
+  await expect.poll(() => mock(page, () => window.__mock.arkExtracts))
+    .toEqual([{ service: ":1.42", objectPath: "/DndExtract/1", dest: `${HOME}/Documents` }]);
+  // On a file or empty space: the pane's own folder.
+  const onFile = await center(item(pane, "readme.md"));
+  await mock(page, ({ x, y }) => window.__mock.dropFromArk(x, y), onFile);
+  await expect.poll(() => mock(page, () => window.__mock.arkExtracts.at(-1)?.dest)).toBe(HOME);
+});

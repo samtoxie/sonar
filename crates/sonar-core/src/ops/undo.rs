@@ -15,6 +15,7 @@ pub enum UndoAction {
         to: PathBuf,
     },
     NewFolder(PathBuf),
+    NewFile(PathBuf),
     Trash(Vec<TrashReceipt>),
     /// Items created by a copy.
     Copy(Vec<PathBuf>),
@@ -29,6 +30,7 @@ impl UndoAction {
         match self {
             Self::Rename { .. } => "Rename",
             Self::NewFolder(_) => "Create Folder",
+            Self::NewFile(_) => "Create File",
             Self::Trash(_) => "Move to Trash",
             Self::Copy(_) => "Copy",
             Self::Created(label, _) => label,
@@ -52,6 +54,14 @@ impl UndoAction {
                 Ok(()) => Ok(()),
                 // Something was put in it since: keep it recoverable.
                 Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => platform::trash(&path).map(drop),
+                Err(e) => Err(CoreError::from_io(&path, e)),
+            }),
+            // Someone may have written to it since: only delete it while it's still empty.
+            Self::NewFile(path) => note(match fs::symlink_metadata(&path) {
+                Ok(m) if m.is_file() && m.len() == 0 => {
+                    fs::remove_file(&path).map_err(|e| CoreError::from_io(&path, e))
+                }
+                Ok(_) => platform::trash(&path).map(drop),
                 Err(e) => Err(CoreError::from_io(&path, e)),
             }),
             Self::Trash(receipts) => receipts.iter().rev().for_each(|r| note(platform::restore(r))),
@@ -124,6 +134,10 @@ mod tests {
 
         let f = crate::ops::new_folder(d.path()).unwrap();
         UndoAction::NewFolder(f.clone()).undo().unwrap();
+        assert!(!f.exists());
+
+        let f = crate::ops::new_file(d.path()).unwrap();
+        UndoAction::NewFile(f.clone()).undo().unwrap();
         assert!(!f.exists());
     }
 

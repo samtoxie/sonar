@@ -42,7 +42,13 @@ pub fn list_dir(path: &Path, opts: &ListOptions) -> Result<Listing> {
         return Err(CoreError::NotADirectory(path.to_path_buf()));
     }
 
-    let read = fs::read_dir(path).map_err(|e| CoreError::from_io(path, e))?;
+    let read = fs::read_dir(path).map_err(|e| {
+        if crate::platform::is_privacy_denial(&e) {
+            CoreError::Protected(path.to_path_buf())
+        } else {
+            CoreError::from_io(path, e)
+        }
+    })?;
     let rules = HiddenRules::for_dir(path);
 
     let mut entries = Vec::new();

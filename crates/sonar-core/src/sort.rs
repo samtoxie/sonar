@@ -115,6 +115,7 @@ mod tests {
             icon_key: None,
             thumbnail: false,
             archive: false,
+            package: icon == "app",
         }
     }
 

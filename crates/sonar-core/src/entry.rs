@@ -48,6 +48,9 @@ pub struct Entry {
     pub thumbnail: bool,
     /// An archive Sonar can browse into and extract.
     pub archive: bool,
+    /// A directory that opens like a file: `.app` bundles and other macOS
+    /// packages (`.photoslibrary`, `.rtfd`, ...). Sorted with files.
+    pub package: bool,
 }
 
 impl Entry {
@@ -99,6 +102,7 @@ impl Entry {
             icon_key: ft.icon_key,
             thumbnail,
             archive,
+            package: ft.package,
         })
     }
 
@@ -106,9 +110,9 @@ impl Entry {
         self.kind == EntryKind::Directory
     }
 
-    /// A directory the user navigates into. macOS `.app` bundles are
-    /// directories on disk but behave like files, so they sort with files.
+    /// A directory the user navigates into. Packages (see [`Entry::package`])
+    /// are directories on disk but behave like files, so they sort with files.
     pub fn is_folder(&self) -> bool {
-        self.is_dir() && self.icon != "app"
+        self.is_dir() && !self.package
     }
 }

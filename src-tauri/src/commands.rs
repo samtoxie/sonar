@@ -263,6 +263,15 @@ pub async fn open_path(path: UiPath) -> Result<(), CoreError> {
     .map_err(|e| CoreError::InvalidPath(format!("open task failed: {e}")))?
 }
 
+/// Open the system settings that let Sonar into privacy-protected folders
+/// (after a `protected` error).
+#[tauri::command]
+pub async fn open_privacy_settings() -> Result<(), CoreError> {
+    tauri::async_runtime::spawn_blocking(sonar_core::platform::open_privacy_settings)
+        .await
+        .map_err(|e| CoreError::Other(format!("open task failed: {e}")))?
+}
+
 /// Remember the password for an encrypted archive (for this session), after
 /// an operation failed with `passwordRequired`.
 #[tauri::command]

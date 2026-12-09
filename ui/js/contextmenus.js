@@ -5,6 +5,7 @@ import { assetUrl, invoke, isMac, shortcut } from "./util.js";
 
 const keys = {
   newFolder: shortcut("mod+shift+N"),
+  newFile: shortcut("mod+alt+N"),
   cut: shortcut("mod+X"),
   copy: shortcut("mod+C"),
   paste: shortcut("mod+V"),
@@ -61,6 +62,7 @@ export function itemsMenu(app, pane, info = {}) {
       label: "Open Containing Folder",
       action: () => pane.navigate(one.path.slice(0, one.path.lastIndexOf("/")) || "/", { select: one.name }),
     },
+    one?.package && { label: "Show Package Contents", action: () => pane.navigate(one.path) },
     folder && { label: "Open in New Tab", action: () => app.newTab(folder.path, { activate: false }) },
     folder && { label: "Open in Split View", action: () => app.openInSplit(folder.path) },
     archives && { label: "Open With Default App", action: () => sel.forEach((e) => invoke("open_path", { path: e.path }).catch(() => {})) },
@@ -114,6 +116,7 @@ export function backgroundMenu(app, pane, { undoLabel = null, canPaste = false }
   const split = app.activeTab.panes.length === 2;
   return [
     { label: "New Folder…", shortcut: keys.newFolder, disabled: !!pane.view?.archive, action: () => ops.newFolder(pane) },
+    { label: "New File…", shortcut: keys.newFile, disabled: !!pane.view?.archive, action: () => ops.newFile(pane) },
     { label: "Paste", shortcut: keys.paste, disabled: !canPaste || !!pane.view?.archive, action: () => ops.paste(pane.path) },
     isMac && canPaste && { label: "Move Here", shortcut: keys.pasteMove, action: () => ops.paste(pane.path, { move: true }) },
     { label: undoLabel ? `Undo ${undoLabel}` : "Undo", shortcut: keys.undo, disabled: !undoLabel, action: () => ops.undo() },
@@ -151,6 +154,7 @@ export function appMenu(app) {
   return [
     { label: "New Tab", shortcut: keys.newTab, action: run("new-tab") },
     { label: "New Folder…", shortcut: keys.newFolder, action: run("new-folder") },
+    { label: "New File…", shortcut: keys.newFile, action: run("new-file") },
     { label: "Reopen Closed Tab", shortcut: keys.reopenTab, disabled: !app.closedTabs.length, action: run("reopen-tab") },
     "-",
     {

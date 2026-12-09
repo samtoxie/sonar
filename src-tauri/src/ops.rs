@@ -86,6 +86,15 @@ pub async fn create_folder(app: AppHandle, dir: UiPath) -> Result<UiPath, CoreEr
     Ok(path.into())
 }
 
+/// Create an empty "New File" (or "New File (n)") in `dir`; the UI then starts an inline rename.
+#[tauri::command]
+pub async fn create_file(app: AppHandle, dir: UiPath) -> Result<UiPath, CoreError> {
+    let dir = dir.0;
+    let path = blocking(move || ops::new_file(&dir)).await??;
+    app.state::<OpsState>().push_undo(UndoAction::NewFile(path.clone()));
+    Ok(path.into())
+}
+
 #[tauri::command]
 pub async fn trash_entries(app: AppHandle, paths: Vec<UiPath>) -> Result<BatchReport, CoreError> {
     let paths = uipath::paths(paths);

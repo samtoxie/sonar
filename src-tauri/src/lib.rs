@@ -1,4 +1,6 @@
 mod commands;
+#[cfg(target_os = "linux")]
+mod filemanager1;
 mod menu;
 mod native;
 mod open;
@@ -10,7 +12,14 @@ mod protocol;
 #[cfg(target_os = "macos")]
 mod reveal_macos;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+
+/// Set once `setup` runs. Open requests can arrive before that (macOS
+/// delivers the launch's open/reveal events early); they are queued, and
+/// `setup` creates the window.
+static SETUP_DONE: AtomicBool = AtomicBool::new(false);
 
 /// `sonar --portal`: started by D-Bus to show a file chooser (see portal.rs).
 /// No main window then, until Sonar is opened normally.
@@ -52,6 +61,7 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            SETUP_DONE.store(true, Ordering::SeqCst);
             commands::watch_places(app.handle().clone());
             #[cfg(target_os = "macos")]
             {
@@ -59,7 +69,12 @@ pub fn run() {
                 reveal_macos::install(app.handle());
             }
             #[cfg(target_os = "linux")]
-            portal::start(app.handle(), portal_only);
+            {
+                portal::start(app.handle(), portal_only);
+                if !portal_only {
+                    filemanager1::start(app.handle());
+                }
+            }
             if !portal_only {
                 show_main_window(app.handle());
                 // `sonar ~/Downloads` (and desktop launchers' `Exec=sonar %U`).
@@ -85,12 +100,14 @@ pub fn run() {
             menu::set_menu_state,
             commands::eject_volume,
             commands::open_path,
+            commands::open_privacy_settings,
             commands::resolve_path,
             commands::set_archive_password,
             commands::home_dir,
             open::take_open_requests,
             ops::rename_entry,
             ops::create_folder,
+            ops::create_file,
             ops::trash_entries,
             ops::delete_entries,
             ops::undo,
@@ -105,6 +122,7 @@ pub fn run() {
             native::clipboard_write_text,
             native::clipboard_clear_cut,
             native::start_drag_out,
+            native::ark_extract,
             picker::picker_request,
             picker::picker_respond,
         ])
@@ -128,7 +146,11 @@ pub fn run() {
 }
 
 /// Bring up the main window, creating it (from tauri.conf.json) if needed.
-fn show_main_window(app: &AppHandle) {
+/// Does nothing before `setup`, which creates it then.
+pub(crate) fn show_main_window(app: &AppHandle) {
+    if !SETUP_DONE.load(Ordering::SeqCst) {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -136,7 +158,32 @@ fn show_main_window(app: &AppHandle) {
         return;
     }
     let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main") else { return };
-    if let Err(e) = tauri::WebviewWindowBuilder::from_config(app, config).and_then(|b| b.build()) {
-        eprintln!("Sonar: could not open the main window: {e}");
+    match tauri::WebviewWindowBuilder::from_config(app, config).and_then(|b| b.build()) {
+        #[cfg(target_os = "linux")]
+        Ok(window) => native::ark_drop::install(&window),
+        #[cfg(not(target_os = "linux"))]
+        Ok(_) => {}
+        Err(e) => eprintln!("Sonar: could not open the main window: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Only `setup` may create the main window: a platform config that lists
+    /// `windows` replaces the whole array, so it must repeat `"create": false`
+    /// (otherwise Tauri creates it too, and an early open request crashed
+    /// macOS cold launches, issue #7).
+    #[test]
+    fn main_window_is_never_created_by_tauri() {
+        for conf in [
+            include_str!("../tauri.conf.json"),
+            include_str!("../tauri.macos.conf.json"),
+            include_str!("../tauri.linux.conf.json"),
+        ] {
+            let v: serde_json::Value = serde_json::from_str(conf).unwrap();
+            for w in v["app"]["windows"].as_array().into_iter().flatten() {
+                assert_eq!(w["create"], serde_json::Value::Bool(false), "{w}");
+            }
+        }
     }
 }

@@ -23,6 +23,7 @@ const APP: &[Item] = &[("settings", "Settings…", Some("CmdOrCtrl+Comma"))];
 const FILE: &[Item] = &[
     ("new-tab", "New Tab", Some("CmdOrCtrl+T")),
     ("new-folder", "New Folder", Some("CmdOrCtrl+Shift+N")),
+    ("new-file", "New File", Some("CmdOrCtrl+Alt+N")),
     ("", "", None),
     ("open-location", "Go to Location…", Some("CmdOrCtrl+L")),
     ("properties", "Get Info", Some("CmdOrCtrl+I")),

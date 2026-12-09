@@ -84,12 +84,20 @@ export class Ops {
     input.addEventListener("mousedown", (ev) => ev.stopPropagation());
   }
 
-  // ---------- New folder ----------
+  // ---------- New folder / file ----------
 
-  async newFolder(pane = this.pane) {
+  newFolder(pane = this.pane) {
+    return this.createAndRename(pane, "create_folder");
+  }
+
+  newFile(pane = this.pane) {
+    return this.createAndRename(pane, "create_file");
+  }
+
+  async createAndRename(pane, command) {
     if (!pane.path || this.readOnly(pane)) return;
     try {
-      const path = await invoke("create_folder", { dir: pane.path });
+      const path = await invoke(command, { dir: pane.path });
       const name = basename(path);
       await pane.navigate(pane.path, { mode: "replace", select: name, preserveScroll: true });
       const i = pane.byName.get(name);
@@ -412,7 +420,9 @@ export class Ops {
     const run = (fn) => { ev.preventDefault(); fn(); return true; };
 
     if (k === "F2") return run(() => this.beginRename());
-    if (mod && ev.shiftKey && lower === "n") return run(() => this.newFolder());
+    if (mod && ev.shiftKey && !ev.altKey && lower === "n") return run(() => this.newFolder());
+    // ev.code: with ⌥ held, macOS reports "˜" for N.
+    if (mod && ev.altKey && !ev.shiftKey && ev.code === "KeyN") return run(() => this.newFile());
 
     if ((k === "Delete" && ev.shiftKey) || (isMac && ev.metaKey && ev.altKey && k === "Backspace"))
       return run(() => this.removeSelected({ permanent: true }));

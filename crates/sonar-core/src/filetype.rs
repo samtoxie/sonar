@@ -13,12 +13,17 @@ pub struct FileType {
     pub type_id: Option<String>,
     /// Key for `platform::icon`, if the OS can provide an icon.
     pub icon_key: Option<String>,
+    /// A directory that opens like a file (`.app`, macOS packages).
+    pub package: bool,
 }
 
 /// The OS's description and icon where available, the built-in table otherwise.
 pub fn describe_native(name: &str, path: &std::path::Path, kind: EntryKind) -> FileType {
     let mut ft = describe(name, kind);
     let native = crate::platform::native_type(name, path, kind);
+    if native.package && kind == EntryKind::Directory && !ft.package {
+        ft = FileType { label: "Package".into(), icon: "document", package: true, ..ft };
+    }
     if let Some(label) = native.label {
         ft.label = label;
     }
@@ -58,17 +63,25 @@ pub fn describe(name: &str, kind: EntryKind) -> FileType {
         EntryKind::Directory => {
             // macOS bundles are directories but users think of them as files.
             if extension(name).as_deref() == Some("app") {
-                return FileType { label: "Application".into(), icon: "app", type_id: None, icon_key: None };
+                return FileType {
+                    label: "Application".into(),
+                    icon: "app",
+                    type_id: None,
+                    icon_key: None,
+                    package: true,
+                };
             }
-            FileType { label: "Folder".into(), icon: "folder", type_id: None, icon_key: None }
+            FileType { label: "Folder".into(), icon: "folder", type_id: None, icon_key: None, package: false }
         }
         EntryKind::BrokenSymlink => {
-            FileType { label: "Broken link".into(), icon: "broken", type_id: None, icon_key: None }
+            FileType { label: "Broken link".into(), icon: "broken", type_id: None, icon_key: None, package: false }
         }
-        EntryKind::Other => FileType { label: "Special file".into(), icon: "file", type_id: None, icon_key: None },
+        EntryKind::Other => {
+            FileType { label: "Special file".into(), icon: "file", type_id: None, icon_key: None, package: false }
+        }
         EntryKind::File => {
             let Some(ext) = extension(name) else {
-                return FileType { label: "File".into(), icon: "file", type_id: None, icon_key: None };
+                return FileType { label: "File".into(), icon: "file", type_id: None, icon_key: None, package: false };
             };
             for (exts, kind_label, icon) in TABLE {
                 if exts.contains(&ext.as_str()) {
@@ -77,10 +90,16 @@ pub fn describe(name: &str, kind: EntryKind) -> FileType {
                     } else {
                         format!("{} {}", ext.to_uppercase(), kind_label)
                     };
-                    return FileType { label, icon, type_id: None, icon_key: None };
+                    return FileType { label, icon, type_id: None, icon_key: None, package: false };
                 }
             }
-            FileType { label: format!("{} file", ext.to_uppercase()), icon: "file", type_id: None, icon_key: None }
+            FileType {
+                label: format!("{} file", ext.to_uppercase()),
+                icon: "file",
+                type_id: None,
+                icon_key: None,
+                package: false,
+            }
         }
     }
 }

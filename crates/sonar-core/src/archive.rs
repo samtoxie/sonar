@@ -496,6 +496,8 @@ pub fn listing(path: &Path, opts: &crate::ListOptions) -> Result<crate::Listing>
             icon_key: ft.icon_key,
             thumbnail: false,
             archive: !e.is_dir && is_archive(&name),
+            // Can't be opened from inside an archive: browse into it instead.
+            package: false,
             is_symlink: false,
             is_hidden,
             readonly: true,

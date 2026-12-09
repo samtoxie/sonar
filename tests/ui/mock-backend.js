@@ -41,6 +41,8 @@
   write(`${HOME}/Documents/notes.txt`, 900, now);
   write(`${HOME}/Documents/Projects/sonar/main.rs`, 4000, now);
   write(`${HOME}/Downloads/big.iso`, 50 * 1024 * 1024, now - 5 * day);
+  write(`${HOME}/Music/Tunes.musiclibrary/Library.db`, 4096, now - 3 * day);
+  write(`${HOME}/Music/song.mp3`, 3000000, now - 3 * day);
 
   // ---------- Archives (contents kept beside the fs) ----------
   const archives = new Map(); // archive path -> [{ path, isDir, size }]
@@ -109,6 +111,8 @@
   const TYPES = { png: ["PNG image", "image"], pdf: ["PDF document", "document"], txt: ["TXT text", "text"],
     md: ["MD text", "text"], rs: ["RS source code", "code"], zip: ["ZIP archive", "archive"], iso: ["ISO disk image", "archive"] };
 
+  const PACKAGES = { app: ["Application", "app"], musiclibrary: ["Music Library", "document"] };
+
   const MIME = { png: "image/png", pdf: "application/pdf", txt: "text/plain", md: "text/markdown" };
 
   function entry(p, countChildren) {
@@ -116,7 +120,9 @@
     const name = nameOf(p);
     const dir = n.kind === "dir";
     const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
-    const [typeLabel, icon] = dir ? ["Folder", "folder"] : TYPES[ext] ?? [ext ? `${ext.toUpperCase()} file` : "File", "file"];
+    // Like macOS packages: directories that open like files.
+    const pkg = dir ? PACKAGES[ext] : undefined;
+    const [typeLabel, icon] = pkg ?? (dir ? ["Folder", "folder"] : TYPES[ext] ?? [ext ? `${ext.toUpperCase()} file` : "File", "file"]);
     return {
       name, path: p, kind: dir ? "directory" : "file", isSymlink: false, isHidden: name.startsWith("."),
       readonly: false, size: dir ? null : n.size, childCount: dir && countChildren ? children(p).length : null,
@@ -125,13 +131,14 @@
       iconKey: dir ? "folder" : `${icon}-x-generic,unknown`,
       thumbnail: ext === "png",
       archive: ARCHIVE_RE.test(name),
+      package: !!pkg,
     };
   }
 
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   function sortEntries(list, { key = "name", order = "ascending" } = {}) {
     list.sort((a, b) => {
-      const fa = a.kind === "directory", fb = b.kind === "directory";
+      const fa = a.kind === "directory" && !a.package, fb = b.kind === "directory" && !b.package;
       if (fa !== fb) return fa ? -1 : 1; // folders always first
       const primary = {
         name: 0,
@@ -314,6 +321,10 @@
       // A folder that answers late (or never: a disconnected network share).
       const hang = window.__mock.slow.get(path);
       if (hang) await new Promise((resolve) => (hang === Infinity ? null : setTimeout(resolve, hang)));
+      // macOS privacy protection (TCC), e.g. the Trash without Full Disk Access.
+      if (window.__mock.protected.has(path)) {
+        throw err("protected", `macOS privacy protection keeps Sonar out of "${nameOf(path)}". To browse it, allow Sonar under Full Disk Access in System Settings.`);
+      }
       const virt = splitVirtual(path);
       if (virt) {
         const [archive, inner] = virt;
@@ -383,6 +394,15 @@
       const path = fs.has(join(dir, "New Folder")) ? keepBoth(dir, "New Folder", true) : join(dir, "New Folder");
       mkdir(path);
       undoStack.push({ label: "Create Folder", run: () => fs.delete(path) });
+      touched(dir);
+      return path;
+    },
+    open_privacy_settings: () => { window.__mock.privacySettingsOpened++; },
+    ark_extract: ({ source, dest }) => { window.__mock.arkExtracts.push({ ...source, dest }); },
+    create_file: ({ dir }) => {
+      const path = fs.has(join(dir, "New File")) ? keepBoth(dir, "New File", false) : join(dir, "New File");
+      write(path, 0);
+      undoStack.push({ label: "Create File", run: () => fs.delete(path) });
       touched(dir);
       return path;
     },
@@ -581,6 +601,9 @@
     busy: new Set(),
     nativeMenu: false,
     searchDelay: 20,
+    protected: new Set(),
+    privacySettingsOpened: 0,
+    arkExtracts: [],
     sizeJobs: [],
     openedWith: [],
     defaults: [],
@@ -606,6 +629,14 @@
       emit("file-drag", { kind: "over", paths: [], position });
       if (leaveFirst) return emit("file-drag", { kind: "leave", paths: [], position: null });
       emit("file-drag", { kind: "drop", paths, position });
+    },
+    /** A drag out of Ark: no paths, only where Ark listens (see ark_drop.rs). */
+    dropFromArk(x, y) {
+      const dpr = window.devicePixelRatio;
+      const position = { x: x * dpr, y: y * dpr };
+      emit("file-drag", { kind: "enter", paths: [], position });
+      emit("file-drag", { kind: "over", paths: [], position });
+      emit("file-drag", { kind: "drop", paths: [], position, ark: { service: ":1.42", objectPath: "/DndExtract/1" } });
     },
     countDelay: 30,
     windowCloses: 0,

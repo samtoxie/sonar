@@ -22,11 +22,11 @@ test("background menu with submenus, driven by keyboard", async ({ page }) => {
   const box = await scroller.boundingBox();
   await page.mouse.click(box.x + 300, box.y + box.height - 40, { button: "right" });
   await expect(menuLabels(page)).toHaveText([
-    "New Folder…", "Paste", "Undo", "View Mode", "Sort By", "Show Hidden Files",
+    "New Folder…", "New File…", "Paste", "Undo", "View Mode", "Sort By", "Show Hidden Files",
     "Copy Location", "Search…", "Filter…", "Open in New Tab", "Split View", "Add to Places", "Properties",
   ]);
   // Down to "View Mode" (disabled items are skipped), open it, pick "Icons".
-  for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
   await expect(page.locator(".menu-item.hot")).toHaveText(/View Mode/);
   await page.keyboard.press("ArrowRight");
   await expect(menuLabels(page, 1)).toHaveText(["Icons", "Details"]);

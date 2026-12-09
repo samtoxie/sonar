@@ -154,10 +154,30 @@ folder). `sonar ~/Downloads` works from a terminal too.
 Now `open ~/Downloads`, folders opened from other apps and the Dock open in Sonar. Folders you double-click
 inside Finder windows still open in Finder. Undo with `duti -s com.apple.finder public.folder all`.
 
+For "Show in Finder" in other apps (e.g. a browser's downloads) to open Sonar, with the file selected:
+`defaults write -g NSFileViewer -string dev.sonar.filemanager` (undo: `defaults delete -g NSFileViewer`).
+
+macOS keeps apps out of some folders, such as the Trash, unless you grant them **Full Disk Access**. Opening one
+shows a button that takes you there (System Settings → Privacy & Security → Full Disk Access). Builds that
+aren't signed with a Developer ID may need the permission again after an update.
+
 **Arch Linux / KDE Plasma:** the AUR packages (and the `.deb`/`.rpm`) install the launcher; for the AppImage,
 create `~/.local/share/applications/sonar.desktop` from `src-tauri/linux/sonar.desktop` with
 `Exec=/path/to/Sonar.AppImage %U`. Then pick Sonar under System Settings → Default Applications → File Manager,
 or run `xdg-mime default sonar.desktop inode/directory` (with the `.deb`/`.rpm`: `Sonar.desktop`).
+
+"Show in Folder" in other apps (Firefox's downloads, terminals, IDEs) goes through the D-Bus interface
+`org.freedesktop.FileManager1`. A running Sonar serves it, so the file is shown selected, unless another file
+manager (e.g. Dolphin) already has it. To have such requests start Sonar when it isn't running, create
+`~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`:
+
+```ini
+[D-BUS Service]
+Name=org.freedesktop.FileManager1
+Exec=/usr/bin/sonar
+```
+
+(Use the AppImage's path instead of `/usr/bin/sonar` if that's what you run.) Remove the file to go back.
 
 ## Using Sonar as the file chooser (Linux)
 
@@ -230,6 +250,7 @@ Arch Linux.
 |---|---|---|
 | Rename | F2 | F2 |
 | New folder | Ctrl+Shift+N | ⌘⇧N |
+| New file | Ctrl+Alt+N | ⌘⌥N |
 | Move to Trash | Delete | ⌘⌫, Delete |
 | Delete permanently (asks first, unless turned off in Settings) | Shift+Delete | ⌘⌥⌫ |
 | Copy / Cut / Paste | Ctrl+C / X / V | ⌘C / X / V |
@@ -242,7 +263,8 @@ other apps (Linux: `text/uri-list`, `x-special/gnome-copied-files`, `application
 
 Drag items onto folders, a pane's empty space, places, breadcrumbs or tabs (hover a tab to switch to it).
 Dropping asks Move Here / Copy Here; hold Shift to move or Ctrl (⌥ on macOS) to copy without asking. Drag
-out of the window to drop files on other apps; files dragged in from other apps drop the same way. Drag on
+out of the window to drop files on other apps; files dragged in from other apps drop the same way (on Linux,
+items dragged out of Ark too: Ark extracts them where they're dropped, as with Dolphin). Drag on
 empty space, or on a row outside its name, to rubber-band select (Ctrl/⌘ toggles, Shift adds).
 
 ### Archives
@@ -260,6 +282,10 @@ it's always installed since pacman depends on it; Debian/Ubuntu: `libarchive-too
 - **Archives inside archives** open like folders too: the inner archive is extracted to a temporary folder.
 
 Extracting and compressing run as background jobs with progress, cancel and undo.
+
+New files and folders start out with an inline rename. On macOS, packages (apps, Photos and Music libraries,
+`.rtfd` documents, ...) open in their app like in Finder; "Show Package Contents" in the context menu browses
+into one.
 
 Deleting inside the Trash always deletes permanently. Copies and moves run in the background with a progress
 panel; name clashes ask Skip / Keep Both / Replace (or Merge for folders), optionally for all remaining conflicts.

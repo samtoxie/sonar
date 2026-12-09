@@ -13,7 +13,7 @@ use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSBitmapImageRepPropertyKey, NSWorkspace};
 use objc2_foundation::{NSBundle, NSDictionary, NSFileManager, NSPoint, NSRect, NSSize, NSString, NSURL};
-use objc2_uniform_type_identifiers::UTType;
+use objc2_uniform_type_identifiers::{UTType, UTTypeDirectory, UTTypePackage};
 
 use super::{AppInfo, Icon, NativeType, cstring};
 use crate::entry::EntryKind;
@@ -304,12 +304,21 @@ pub fn native_type(name: &str, path: &Path, kind: EntryKind) -> NativeType {
         .map(|(stem, e)| (stem, e.to_ascii_lowercase()))
         .filter(|(s, e)| !s.is_empty() && !e.is_empty())
         .map(|(_, e)| e);
+    let package = match kind {
+        EntryKind::Directory => ext.as_deref().and_then(package_type_for_extension),
+        _ => None,
+    };
     match kind {
-        EntryKind::Directory if ext.as_deref() == Some("app") => NativeType {
-            label: None,
-            type_id: Some("com.apple.application-bundle".into()),
-            icon_key: Some(format!("path:{}", path.display())),
-        },
+        EntryKind::Directory if package.is_some() => {
+            let (label, id) = package.unwrap_or_default();
+            NativeType {
+                // `.app` keeps Sonar's "Application" ("application" here).
+                label: label.filter(|_| ext.as_deref() != Some("app")),
+                type_id: Some(id),
+                icon_key: Some(format!("path:{}", path.display())),
+                package: true,
+            }
+        }
         EntryKind::Directory => NativeType {
             label: None,
             type_id: Some("public.folder".into()),
@@ -319,6 +328,7 @@ pub fn native_type(name: &str, path: &Path, kind: EntryKind) -> NativeType {
             } else {
                 "uti:public.folder".into()
             }),
+            package: false,
         },
         EntryKind::File => {
             let Some(ext) = ext else {
@@ -326,10 +336,11 @@ pub fn native_type(name: &str, path: &Path, kind: EntryKind) -> NativeType {
                     label: None,
                     type_id: Some("public.data".into()),
                     icon_key: Some("uti:public.data".into()),
+                    package: false,
                 };
             };
             let (label, id) = uttype_for_extension(&ext);
-            NativeType { label, icon_key: Some(format!("uti:{id}")), type_id: Some(id) }
+            NativeType { label, icon_key: Some(format!("uti:{id}")), type_id: Some(id), package: false }
         }
         EntryKind::BrokenSymlink | EntryKind::Other => NativeType::default(),
     }
@@ -355,6 +366,25 @@ fn uttype_for_extension(ext: &str) -> UtiInfo {
     let value = found.unwrap_or((None, "public.data".into()));
     cache.lock().unwrap_or_else(|p| p.into_inner()).insert(ext.to_string(), value.clone());
     value
+}
+
+/// The package type a directory with this extension has, if it is one
+/// (Finder shows those as a single item), cached per extension.
+fn package_type_for_extension(ext: &str) -> Option<UtiInfo> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<UtiInfo>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap_or_else(|p| p.into_inner()).get(ext) {
+        return hit.clone();
+    }
+    let found = autoreleasepool(|_| {
+        // SAFETY: the UTType constants are immutable statics provided by the framework.
+        let (dir, package) = unsafe { (UTTypeDirectory, UTTypePackage) };
+        // Without `conformingTo: directory`, the lookup assumes a plain file.
+        let t = UTType::typeWithFilenameExtension_conformingToType(&NSString::from_str(ext), dir)?;
+        t.conformsToType(package).then(|| (t.localizedDescription().map(|d| d.to_string()), t.identifier().to_string()))
+    });
+    cache.lock().unwrap_or_else(|p| p.into_inner()).insert(ext.to_string(), found.clone());
+    found
 }
 
 /// Render the icon for `key` (`uti:<identifier>` or `path:<file>`) as a PNG
@@ -409,6 +439,23 @@ mod tests {
         assert_eq!(unknown.label, None, "dynamic types fall back to Sonar's own labels");
         let app = native_type("Safari.app", Path::new("/Applications/Safari.app"), EntryKind::Directory);
         assert_eq!(app.icon_key.as_deref(), Some("path:/Applications/Safari.app"));
+        assert!(app.package);
+    }
+
+    #[test]
+    fn packages_are_not_folders() {
+        let dir = |name: &str| native_type(name, &Path::new("/tmp").join(name), EntryKind::Directory);
+        for name in ["Photos Library.photoslibrary", "Notes.rtfd", "Plugin.bundle", "Safari.app"] {
+            assert!(dir(name).package, "{name}");
+        }
+        let photos = dir("Photos Library.photoslibrary");
+        assert_eq!(photos.type_id.as_deref(), Some("com.apple.photos.library"));
+        assert!(photos.label.is_some());
+        // Finder browses into frameworks and folders with a dot in their name.
+        for name in ["Foo.framework", "v1.2", "Projects", "my.folder"] {
+            assert!(!dir(name).package, "{name}");
+        }
+        assert!(!native_type("a.rtfd", Path::new("/tmp/a.rtfd"), EntryKind::File).package);
     }
 
     #[test]

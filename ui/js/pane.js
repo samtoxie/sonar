@@ -42,7 +42,8 @@ export class Pane {
     this.root = el("section", "pane");
     this.root.dataset.pane = this.id;
     this.header = el("div", "pane-header");
-    this.message = el("div", "message", `<span class="message-text"></span><button class="message-close" title="Dismiss">×</button>`);
+    this.message = el("div", "message",
+      `<span class="message-text"></span><button class="message-action" hidden></button><button class="message-close" title="Dismiss">×</button>`);
     this.message.hidden = true;
     this.message.setAttribute("role", "alert");
     this.message.querySelector(".message-close").addEventListener("click", () => this.hideMessage());
@@ -65,6 +66,8 @@ export class Pane {
 
     this.searchInput.addEventListener("input", () => {
       clearTimeout(this.searchTimer);
+      // Show the spinner right away, not only once the debounced search starts.
+      this.setSearchBusy(!!this.searchInput.value.trim());
       this.searchTimer = setTimeout(() => this.runSearch(this.searchInput.value), 200);
     });
     this.searchInput.addEventListener("keydown", (ev) => {
@@ -296,7 +299,7 @@ export class Pane {
       }
       if (id !== this.requestId || this.closed) return false;
       if (onError) onError(err);
-      else this.showMessage(errMsg(err));
+      else this.showOpenError(err);
       return false;
     }
     if (id !== this.requestId || this.closed) return false; // a newer navigation won
@@ -355,8 +358,9 @@ export class Pane {
   canGoForward() { return this.historyIndex < this.history.length - 1; }
 
   isFolder(e) {
-    // macOS .app bundles are directories on disk but open like files.
-    return e.kind === "directory" && e.icon !== "app";
+    // Packages (.app bundles, .photoslibrary, .rtfd, ... on macOS) are
+    // directories on disk but open like files.
+    return e.kind === "directory" && !e.package;
   }
 
   async openEntry(i) {
@@ -434,7 +438,12 @@ export class Pane {
     this.scroller.focus();
   }
 
+  setSearchBusy(busy) {
+    this.searchBar.classList.toggle("busy", busy);
+  }
+
   endSearch() {
+    this.setSearchBusy(false);
     if (this.search) invoke("cancel_search", { pane: this.id }).catch(() => {});
     this.search = null;
     this.searchSort = null;
@@ -443,6 +452,7 @@ export class Pane {
   async runSearch(query, { keepSelection = false } = {}) {
     query = query.trim();
     if (!query) {
+      this.setSearchBusy(false);
       if (this.search) {
         this.endSearch();
         await this.navigate(this.searchRoot, { mode: "replace" });
@@ -488,6 +498,7 @@ export class Pane {
     this.renderSelection();
     if (preserveScroll) this.scroller.scrollTop = scrollTop;
     const n = s.hits.length;
+    this.setSearchBusy(!s.done);
     this.searchBar.querySelector(".search-status").textContent =
       !s.done ? `Searching… ${n}` : s.truncated ? `First ${n} results` : plural(n, "result");
   }
@@ -571,7 +582,9 @@ export class Pane {
     this.viewImpl.render();
     const total = this.view?.entries.length ?? 0;
     this.empty.hidden = this.items.length > 0;
-    this.empty.textContent = this.filter && total
+    this.empty.textContent = this.search
+      ? (this.search.done ? "No results" : "Searching…")
+      : this.filter && total
       ? "No items match the filter"
       : this.view?.hiddenCount ? "Folder contains only hidden items" : "Folder is empty";
     this.filterBar.querySelector(".filter-count").textContent = this.filter ? `${this.items.length} of ${total}` : "";
@@ -779,9 +792,23 @@ export class Pane {
 
   // ---------- Messages and status ----------
 
-  showMessage(text) {
+  /** `action`: an optional `{ label, run }` button beside the text. */
+  showMessage(text, action = null) {
     this.message.querySelector(".message-text").textContent = shown(text);
+    const button = this.message.querySelector(".message-action");
+    button.hidden = !action;
+    button.textContent = action?.label ?? "";
+    button.onclick = action && (() => action.run());
     this.message.hidden = false;
+  }
+
+  /** A folder failed to open: explain, and for privacy-protected ones offer the way in. */
+  showOpenError(err) {
+    if (err?.code !== "protected") return this.showMessage(errMsg(err));
+    this.showMessage(errMsg(err), {
+      label: "Open Privacy Settings",
+      run: () => invoke("open_privacy_settings").catch((e) => this.showMessage(errMsg(e))),
+    });
   }
 
   hideMessage() { this.message.hidden = true; }

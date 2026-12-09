@@ -21,6 +21,9 @@ mod clipboard;
 #[path = "clipboard_none.rs"]
 mod clipboard;
 
+#[cfg(target_os = "linux")]
+pub mod ark_drop;
+
 pub const EVENT_DRAG_OUT_ENDED: &str = "drag-out-ended";
 
 /// Run `f` on the main (UI) thread and wait for its result without blocking
@@ -84,16 +87,58 @@ struct FileDrag {
     paths: Vec<std::path::PathBuf>,
     /// Physical pixels in the window, like Tauri's events.
     position: Option<tauri::PhysicalPosition<f64>>,
+    /// Items dragged out of Ark (no paths: see `ark_drop`), on "drop".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ark: Option<ArkSource>,
+}
+
+/// Where Ark listens for "extract the dragged items here".
+#[derive(Clone, Debug, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArkSource {
+    pub service: String,
+    pub object_path: String,
+}
+
+/// Ask Ark to extract the items dragged out of it into `dest`, like Dolphin
+/// does. Returns once Ark has finished.
+#[tauri::command]
+pub async fn ark_extract(source: ArkSource, dest: UiPath) -> Result<(), CoreError> {
+    #[cfg(target_os = "linux")]
+    {
+        let fail = |e: zbus::Error| CoreError::Other(format!("Ark could not extract here: {e}"));
+        let dest = dest.0.to_string_lossy().into_owned();
+        let bus = zbus::Connection::session().await.map_err(fail)?;
+        bus.call_method(
+            Some(source.service.as_str()),
+            source.object_path.as_str(),
+            Some("org.kde.ark.DndExtract"),
+            "extractSelectedFilesTo",
+            &(dest,),
+        )
+        .await
+        .map_err(fail)?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (source, dest);
+        Err(CoreError::Other("Extracting from Ark is only supported on Linux".into()))
+    }
 }
 
 pub fn forward_drag_drop(window: &tauri::Window, event: &tauri::WindowEvent) {
     use tauri::DragDropEvent as D;
     let tauri::WindowEvent::DragDrop(event) = event else { return };
     let drag = match event {
-        D::Enter { paths, position } => FileDrag { kind: "enter", paths: paths.clone(), position: Some(*position) },
-        D::Over { position } => FileDrag { kind: "over", paths: vec![], position: Some(*position) },
-        D::Drop { paths, position } => FileDrag { kind: "drop", paths: paths.clone(), position: Some(*position) },
-        D::Leave => FileDrag { kind: "leave", paths: vec![], position: None },
+        D::Enter { paths, position } => {
+            FileDrag { kind: "enter", paths: paths.clone(), position: Some(*position), ark: None }
+        }
+        D::Over { position } => FileDrag { kind: "over", paths: vec![], position: Some(*position), ark: None },
+        D::Drop { paths, position } => {
+            FileDrag { kind: "drop", paths: paths.clone(), position: Some(*position), ark: None }
+        }
+        D::Leave => FileDrag { kind: "leave", paths: vec![], position: None, ark: None },
         _ => return,
     };
     let _ = window.emit(EVENT_FILE_DRAG, drag);

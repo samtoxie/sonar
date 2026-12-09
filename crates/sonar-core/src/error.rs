@@ -14,6 +14,14 @@ pub enum CoreError {
     #[error("You do not have permission to open \"{}\"", .0.display())]
     PermissionDenied(PathBuf),
 
+    /// The OS's privacy protection (macOS TCC) keeps us out: the user can
+    /// allow it in System Settings, see `platform::open_privacy_settings`.
+    #[error(
+        "macOS privacy protection keeps Sonar out of {}. To browse it, allow Sonar under Full Disk Access in System Settings.",
+        protected_name(.0)
+    )]
+    Protected(PathBuf),
+
     #[error("\"{}\" is not a folder", .0.display())]
     NotADirectory(PathBuf),
 
@@ -65,6 +73,7 @@ impl CoreError {
         match self {
             Self::NotFound(_) => "notFound",
             Self::PermissionDenied(_) => "permissionDenied",
+            Self::Protected(_) => "protected",
             Self::NotADirectory(_) => "notADirectory",
             Self::InvalidPath(_) => "invalidPath",
             Self::InvalidName(_) => "invalidName",
@@ -86,6 +95,14 @@ fn password_message(archive: &Path, wrong: bool) -> String {
     }
 }
 
+fn protected_name(p: &Path) -> String {
+    if crate::platform::trash_dir().is_some_and(|t| t == p) {
+        "the Trash".into()
+    } else {
+        format!("\"{}\"", display_name(p))
+    }
+}
+
 fn display_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string())
 }
@@ -102,5 +119,20 @@ impl Serialize for CoreError {
             st.serialize_field("wrong", wrong)?;
         }
         st.end()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protected_messages() {
+        let e = CoreError::Protected("/Users/me/Pictures/Photos Library.photoslibrary".into());
+        assert_eq!(e.code(), "protected");
+        assert!(e.to_string().contains("out of \"Photos Library.photoslibrary\""), "{e}");
+        if let Some(trash) = crate::platform::trash_dir() {
+            assert!(CoreError::Protected(trash).to_string().contains("out of the Trash."));
+        }
     }
 }

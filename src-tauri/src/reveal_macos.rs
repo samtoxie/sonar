@@ -31,8 +31,15 @@ define_class!(
     impl RevealHandler {
         #[unsafe(method(handleReveal:withReplyEvent:))]
         fn handle_reveal(&self, event: &NSAppleEventDescriptor, _reply: &NSAppleEventDescriptor) {
-            if let Some(app) = APP.get() {
-                crate::open::handle_reveal(app, file_paths(event));
+            // A panic must not unwind into AppKit: Foundation rethrows it,
+            // which aborts the whole app (see issue #7).
+            let run = std::panic::AssertUnwindSafe(|| {
+                if let Some(app) = APP.get() {
+                    crate::open::handle_reveal(app, file_paths(event));
+                }
+            });
+            if std::panic::catch_unwind(run).is_err() {
+                eprintln!("Sonar: handling a reveal request failed");
             }
         }
     }

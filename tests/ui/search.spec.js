@@ -37,8 +37,17 @@ test("results stream in while searching", async ({ page }) => {
   await page.keyboard.press(keys.search);
   await bar(page).locator("input").fill("photo");
   await expect(bar(page).locator(".search-status")).toHaveText(/^Searching…/);
+  await expect(bar(page)).toHaveClass(/busy/);
+  await expect(activePane(page).locator(".empty")).toHaveText("Searching…");
   await expect(status(page)).toContainText("Searching…");
   await expect(bar(page).locator(".search-status")).toHaveText("14 results", { timeout: 5000 }); // 13 photos + photos.zip;
+  await expect(bar(page)).not.toHaveClass(/busy/);
+});
+
+test("a search without matches says so", async ({ page }) => {
+  await search(page, "zzzqqq");
+  await expect(bar(page).locator(".search-status")).toHaveText("0 results");
+  await expect(activePane(page).locator(".empty")).toHaveText("No results");
 });
 
 test("Escape closes search and shows the folder again", async ({ page }) => {

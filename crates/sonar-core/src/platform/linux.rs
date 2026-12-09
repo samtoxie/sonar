@@ -270,6 +270,7 @@ pub fn native_type(name: &str, path: &Path, kind: EntryKind) -> NativeType {
             label: None,
             type_id: Some("inode/directory".into()),
             icon_key: Some(folder_icon(path).into()),
+            package: false,
         },
         EntryKind::File => match glob_index().lookup(name) {
             Some(mime) => mime_type_info(mime),
@@ -277,6 +278,7 @@ pub fn native_type(name: &str, path: &Path, kind: EntryKind) -> NativeType {
                 label: None,
                 type_id: Some("application/octet-stream".into()),
                 icon_key: Some("application-octet-stream,unknown".into()),
+                package: false,
             },
         },
         EntryKind::BrokenSymlink | EntryKind::Other => NativeType::default(),
@@ -301,8 +303,12 @@ fn mime_type_info(mime: &str) -> NativeType {
     };
     let mut icons: Vec<String> = icons.into_iter().chain(["unknown".to_string()]).collect();
     icons.dedup();
-    let info =
-        NativeType { label: mime_comment(mime), icon_key: Some(icons.join(",")), type_id: Some(mime.to_string()) };
+    let info = NativeType {
+        label: mime_comment(mime),
+        icon_key: Some(icons.join(",")),
+        type_id: Some(mime.to_string()),
+        package: false,
+    };
     cache.lock().unwrap_or_else(|p| p.into_inner()).insert(mime.to_string(), info.clone());
     info
 }

@@ -95,6 +95,7 @@ export class App {
     return {
       "new-tab": () => this.newTab(this.pane?.path ?? this.home),
       "new-folder": () => this.ops.newFolder(),
+      "new-file": () => this.ops.newFile(),
       "open-location": () => this.editLocation(),
       "close-tab": () => this.closeCurrent(),
       "close-window": () => this.closeWindow(),

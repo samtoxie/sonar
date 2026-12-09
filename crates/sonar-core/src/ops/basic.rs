@@ -43,6 +43,19 @@ pub fn new_folder(parent: &Path) -> Result<PathBuf> {
     Err(CoreError::Other("Could not find a free name for the new folder".into()))
 }
 
+/// Create an empty "New File" (or "New File (n)") in `parent`.
+pub fn new_file(parent: &Path) -> Result<PathBuf> {
+    for _ in 0..5 {
+        let path = available_name(parent, "New File", false);
+        // `create_new` fails instead of truncating if the name was taken meanwhile.
+        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            r => return r.map(|_| path.clone()).map_err(|e| CoreError::from_io(&path, e)),
+        }
+    }
+    Err(CoreError::Other("Could not find a free name for the new file".into()))
+}
+
 /// Move one item to the system trash.
 pub fn trash(path: &Path) -> Result<TrashReceipt> {
     platform::trash(path)
@@ -94,6 +107,17 @@ mod tests {
         fs::write(f.join("inner"), "").unwrap();
         delete_permanently(&f).unwrap();
         assert!(!f.exists());
+    }
+
+    #[test]
+    fn files() {
+        let d = tempfile::tempdir().unwrap();
+        let a = new_file(d.path()).unwrap();
+        assert!(a.ends_with("New File"));
+        assert_eq!(fs::read(&a).unwrap(), b"");
+        fs::write(&a, "keep").unwrap();
+        assert!(new_file(d.path()).unwrap().ends_with("New File (1)"));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "keep");
     }
 }
 

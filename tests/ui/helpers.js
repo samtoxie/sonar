@@ -16,6 +16,7 @@ export const keys = {
   details: isMac ? "Meta+2" : "Control+3",
   hidden: isMac ? "Meta+Shift+Period" : "Control+h",
   newFolder: `${MOD}+Shift+N`,
+  newFile: `${MOD}+Alt+KeyN`,
   trash: "Delete",
   deletePermanently: "Shift+Delete",
   reopenTab: `${MOD}+Shift+T`,

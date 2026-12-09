@@ -41,6 +41,23 @@ test("new folder goes straight into rename", async ({ page }) => {
   await expect(item(activePane(page), "Stuff")).toHaveClass(/selected/);
 });
 
+test("new file goes straight into rename, and undo removes it", async ({ page }) => {
+  const pane = activePane(page);
+  await page.keyboard.press(keys.newFile);
+  const input = pane.locator(".rename-input");
+  await expect(input).toHaveValue("New File");
+  await page.keyboard.type("notes.txt");
+  await page.keyboard.press("Enter");
+  await expect(item(pane, "notes.txt")).toHaveClass(/selected/);
+  expect(await exists(page, `${HOME}/notes.txt`)).toBe(true);
+
+  // Undo the rename, then the creation.
+  await page.keyboard.press(keys.mod("z"));
+  await expect(item(pane, "New File")).toBeVisible();
+  await page.keyboard.press(keys.mod("z"));
+  await expect(item(pane, "New File")).toHaveCount(0);
+});
+
 test("trash keeps the cursor in place, and undo restores", async ({ page }) => {
   const pane = activePane(page);
   await item(pane, "Music").click();

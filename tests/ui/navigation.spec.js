@@ -126,3 +126,33 @@ test("when the open folder is deleted, the view walks up to one that exists", as
   await expectPath(page, `${HOME}/Documents`);
   await expect(message(page)).toContainText("no longer exists");
 });
+
+test("packages sort with files, open in their app, and Show Package Contents browses in", async ({ page }) => {
+  const pane = activePane(page);
+  await page.locator(".place", { hasText: "Music" }).click();
+  await expectPath(page, `${HOME}/Music`);
+  // Not with the folders: sorted by name among the files.
+  await expect(labels(pane)).toHaveText(["song.mp3", "Tunes.musiclibrary"]);
+  await item(pane, "Tunes.musiclibrary").dblclick();
+  await expect.poll(() => mock(page, () => window.__mock.opened)).toEqual([`${HOME}/Music/Tunes.musiclibrary`]);
+  await expectPath(page, `${HOME}/Music`);
+
+  await item(pane, "Tunes.musiclibrary").click({ button: "right" });
+  await page.locator(".menu-item", { hasText: "Show Package Contents" }).click();
+  await expectPath(page, `${HOME}/Music/Tunes.musiclibrary`);
+  await expect(labels(pane)).toHaveText(["Library.db"]);
+});
+
+test("a privacy-protected folder explains itself and offers the settings", async ({ page }) => {
+  await mock(page, (trash) => window.__mock.protected.add(trash), `${HOME}/.local/share/Trash/files`);
+  await page.locator(".place", { hasText: "Trash" }).click();
+  await expect(message(page)).toContainText("Full Disk Access");
+  await message(page).locator(".message-action").click();
+  await expect.poll(() => mock(page, () => window.__mock.privacySettingsOpened)).toBe(1);
+  // Other errors carry no button.
+  await mock(page, (p) => window.__mock.denied.add(p), `${HOME}/Documents`);
+  await page.locator(".place", { hasText: "Home" }).click();
+  await item(activePane(page), "Documents").dblclick();
+  await expect(message(page)).toContainText("permission");
+  await expect(message(page).locator(".message-action")).toBeHidden();
+});

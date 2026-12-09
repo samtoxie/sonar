@@ -3,7 +3,8 @@
 //!
 //! - command-line arguments at startup (`sonar ~/Downloads`, Linux launchers),
 //! - a second launch while Sonar runs (forwarded by the single-instance plugin),
-//! - macOS "open" events (Finder, `open -a Sonar`, the default folder handler).
+//! - macOS "open" events (Finder, `open -a Sonar`, the default folder handler),
+//! - "reveal" requests: macOS's `mvis` Apple Event, Linux's `org.freedesktop.FileManager1`.
 //!
 //! Folders open in a new tab; for a file, its folder opens with the file selected.
 //! Requests that arrive before the window is ready are queued.
@@ -56,8 +57,8 @@ pub fn handle(app: &AppHandle, paths: Vec<PathBuf>) {
     deliver(app, paths.iter().filter_map(|p| to_request(p)).collect());
 }
 
-/// "Show in Finder" requests: each item selected in its folder.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// "Show in Finder" / "Show in Folder" requests: each item selected in its folder.
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 pub fn handle_reveal(app: &AppHandle, paths: Vec<PathBuf>) {
     deliver(app, paths.iter().filter_map(|p| to_reveal_request(p)).collect());
 }

@@ -251,6 +251,7 @@ svg.stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: 
   background: var(--error-bg);
 }
 .message span { flex: 1; user-select: text; -webkit-user-select: text; }
+.message-action { flex: none; padding: 2px 10px; }
 .message-close { border: 0; background: none; color: inherit; font-size: 16px; padding: 0 4px; }
 
 .scroller {
@@ -719,7 +720,18 @@ body.native-menu #btn-menu { display: none; }
   user-select: text;
   -webkit-user-select: text;
 }
-.search-status { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.search-status { display: flex; align-items: center; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Spinner while a search runs (or is about to, while typing). */
+.searchbar.busy .search-status::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 .searchbar .tool { width: 26px; height: 26px; }
 td.location { direction: rtl; text-align: left; } /* ellipsize the start of long paths */
 

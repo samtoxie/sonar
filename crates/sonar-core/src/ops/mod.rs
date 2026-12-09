@@ -6,7 +6,7 @@ mod names;
 mod transfer;
 mod undo;
 
-pub use basic::{create_folder, delete_permanently, new_folder, rename, trash};
+pub use basic::{create_folder, delete_permanently, new_file, new_folder, rename, trash};
 pub use names::{available_name, keep_both_name, validate_name};
 pub use transfer::{
     Conflict, ConflictChoice, ConflictKind, ItemInfo, Progress, TransferKind, TransferObserver, TransferOutcome,
